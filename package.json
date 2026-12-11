@@ -1,6 +1,6 @@
 {
   "name": "coffee-logger",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "scripts": {
     "test": "node --test",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@auth/prisma-adapter": "2.11.3",
     "@prisma/client": "^5.22.0",
+    "acorn": "8.19.1",
     "next": "15.5.29",
     "next-auth": "5.0.0-beta.32",
     "react": "^18.3.1",
