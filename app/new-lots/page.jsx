@@ -117,16 +117,17 @@ function LotCard({ lot, isWished, wishCreatedAt, recommendation }) {
 
 async function getFeed(params, includeSync = false) {
   const user = await requireUser()
-  const tab = ['wish', 'match'].includes(params?.tab) ? params.tab : 'new'
+  const tab = ['wish', 'match', 'available'].includes(params?.tab) ? params.tab : 'new'
   const filters = {
     roaster: params?.roaster ?? '',
     country: params?.country ?? '',
     process: params?.process ?? '',
   }
 
-  const [recentLots, wishedItems, latestSync, coffees] = await Promise.all([
+  const cutoff = newLotCutoff()
+  const [catalogLots, wishedItems, latestSync, coffees, availableCount] = await Promise.all([
     prisma.externalLot.findMany({
-      where: { isAvailable: true, firstSeenAt: { gte: newLotCutoff() } },
+      where: { isAvailable: true, ...(tab === 'available' ? {} : { firstSeenAt: { gte: cutoff } }) },
       orderBy: [{ firstSeenAt: 'desc' }, { id: 'asc' }],
     }),
     prisma.wishedLot.findMany({
@@ -139,20 +140,22 @@ async function getFeed(params, includeSync = false) {
       where: { userId: user.id },
       include: { roaster: true, ...COFFEE_PROCESSES_INCLUDE },
     }),
+    includeSync && tab !== 'available' ? prisma.externalLot.count({ where: { isAvailable: true } }) : null,
   ])
 
+  const recentLots = tab === 'available' ? catalogLots.filter((lot) => lot.firstSeenAt >= cutoff) : catalogLots
   const recentIds = new Set(recentLots.map((lot) => lot.id))
   const extraWishedLots = tab === 'wish' ? wishedItems.map(({ lot }) => lot).filter((lot) => !recentIds.has(lot.id)) : []
-  const recommendations = recommendLots([...recentLots, ...extraWishedLots], coffees)
+  const recommendations = recommendLots([...catalogLots, ...extraWishedLots], coffees)
   const matchedLots = sortByRecommendation(
     recentLots.filter((lot) => recommendations.get(lot.id)?.recommended),
     recommendations,
   )
-  const allFilterLots = tab === 'wish' ? wishedItems.map((item) => item.lot) : tab === 'match' ? matchedLots : recentLots
-  const lots = tab === 'new'
+  const allFilterLots = tab === 'wish' ? wishedItems.map((item) => item.lot) : tab === 'match' ? matchedLots : catalogLots
+  const lots = tab === 'new' || tab === 'available'
     ? filterAndSortLots(allFilterLots, filters)
     : allFilterLots.filter((lot) => matchesFeedFilters(lot, filters))
-  return { tab, filters, lots, allFilterLots, recentLots, matchedLots, wishedItems, latestSync, recommendations }
+  return { tab, filters, lots, allFilterLots, recentLots, matchedLots, wishedItems, latestSync, recommendations, availableCount: availableCount ?? catalogLots.length }
 }
 
 function renderLot(lot, wishedByLot, recommendations) {
@@ -175,7 +178,7 @@ async function loadBatch(filters, offset) {
 
 export default async function NewLotsPage({ searchParams }) {
   const params = await searchParams
-  const { tab, filters, lots, allFilterLots, recentLots, matchedLots, wishedItems, latestSync, recommendations } = await getFeed(params, true)
+  const { tab, filters, lots, allFilterLots, recentLots, matchedLots, wishedItems, latestSync, recommendations, availableCount } = await getFeed(params, true)
   const requestedPage = Number(params?.page)
   const maxPage = Math.max(1, Math.ceil(lots.length / LOTS_PER_BATCH))
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, maxPage) : 1
@@ -215,6 +218,9 @@ export default async function NewLotsPage({ searchParams }) {
       <nav className="new-lots-tabs" aria-label="Розділи нових лотів">
         <Link href={filterHref('new')} className={tab === 'new' ? 'new-lots-tabs__active' : undefined}>
           Новинки <span>{recentLots.length}</span>
+        </Link>
+        <Link href={filterHref('available')} className={tab === 'available' ? 'new-lots-tabs__active' : undefined} aria-current={tab === 'available' ? 'page' : undefined}>
+          Усі доступні <span>{availableCount}</span>
         </Link>
         <Link href={filterHref('match')} className={tab === 'match' ? 'new-lots-tabs__active' : undefined}>
           Для мене <span>{matchedLots.length}</span>
@@ -272,7 +278,7 @@ export default async function NewLotsPage({ searchParams }) {
         />
       ) : (
         <div className="card new-lots-empty">
-          <h2>{tab === 'wish' ? 'Список поки порожній' : tab === 'match' ? 'Поки нічого під твій смак' : 'Новинок за цими фільтрами немає'}</h2>
+          <h2>{tab === 'wish' ? 'Список поки порожній' : tab === 'match' ? 'Поки нічого під твій смак' : 'Лотів за цими фільтрами немає'}</h2>
           <p>
             {tab === 'wish'
               ? 'Збережи цікаві лоти у вкладці «Новинки».'
