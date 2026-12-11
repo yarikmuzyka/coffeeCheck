@@ -428,12 +428,25 @@ test('Three Mississippi: an unexpected response is an error', async () => {
   )
 })
 
+const MAD_HEADS_URL = 'https://madheadscoffee.com/catalog/c=3&o=318398'
+const MAD_HEADS_HTML = '<script>const data = ' + JSON.stringify([{ data: { catalog: {
+  count: { total: 1, pages: 1 },
+  products: [{
+    id: 42, label: 'Test Colombia', category_id: 3, is_visible: true,
+    variants: [{
+      slug: 'test-colombia', price_retail: 500, availability: 'InStock', is_visible: true,
+      options: [{ option: { id: 318398 } }, { option: { property_id: 42, label: '250 г' } }],
+    }],
+  }],
+} } }]) + '; Promise.all([])</script>'
+
 test('fetchAllNewLots returns lots from every working source', async () => {
   const routes = {
     [DAM_URL]: response(DAM_HTML),
     [FOUNDATION_LIST_API]: response({ goodscard: FOUNDATION_CARDS }),
     [PENYORA_URL]: response(PENYORA_HTML),
     [THREE_MISSISSIPPI_URL]: response(THREE_MISSISSIPPI_JSON),
+    [MAD_HEADS_URL]: response(MAD_HEADS_HTML),
   }
   for (const [chpu, details] of Object.entries(FOUNDATION_DETAILS)) {
     routes[`https://foundation.ua/api/v1/goodscard/${chpu}`] = response(details)
@@ -441,7 +454,7 @@ test('fetchAllNewLots returns lots from every working source', async () => {
 
   const result = await fetchAllNewLots({ fetchImpl: fakeFetch(routes) })
   assert.deepEqual(result.errors, [])
-  assert.deepEqual([...new Set(result.lots.map((lot) => lot.source))], ['dam', 'foundation', 'penyora', 'three-mississippi'])
+  assert.deepEqual([...new Set(result.lots.map((lot) => lot.source))], ['dam', 'foundation', 'penyora', 'three-mississippi', 'mad-heads'])
   assert.ok(result.lots.every((lot) => lot.currency === 'UAH'))
 })
 
@@ -451,11 +464,12 @@ test('fetchAllNewLots keeps working when one source fails', async () => {
     [FOUNDATION_LIST_API]: response({ message: 'Server error' }, { status: 500 }),
     [PENYORA_URL]: response(PENYORA_HTML),
     [THREE_MISSISSIPPI_URL]: response(THREE_MISSISSIPPI_JSON),
+    [MAD_HEADS_URL]: response(MAD_HEADS_HTML),
   }
 
   const result = await fetchAllNewLots({ fetchImpl: fakeFetch(routes) })
   assert.ok(result.lots.length > 0)
-  assert.deepEqual([...new Set(result.lots.map((lot) => lot.source))], ['penyora', 'three-mississippi'])
+  assert.deepEqual([...new Set(result.lots.map((lot) => lot.source))], ['penyora', 'three-mississippi', 'mad-heads'])
   assert.deepEqual(result.errors, [
     { source: 'dam', message: 'getaddrinfo ENOTFOUND damcoffee.com.ua' },
     { source: 'foundation', message: `HTTP 500 for ${FOUNDATION_LIST_API}` },
@@ -481,5 +495,5 @@ test('fetchAllNewLots reports synchronous adapter crashes and timeouts', async (
 test('fetchAllNewLots returns only errors when every source fails', async () => {
   const result = await fetchAllNewLots({ fetchImpl: fakeFetch({}) })
   assert.deepEqual(result.lots, [])
-  assert.deepEqual(result.errors.map((error) => error.source), ['dam', 'foundation', 'penyora', 'three-mississippi'])
+  assert.deepEqual(result.errors.map((error) => error.source), ['dam', 'foundation', 'penyora', 'three-mississippi', 'mad-heads'])
 })
