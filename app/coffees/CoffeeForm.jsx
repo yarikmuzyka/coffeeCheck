@@ -1,4 +1,7 @@
+'use client'
+
 import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
 import { ORIGIN_COUNTRIES, VARIETIES } from '../../lib/constants.js'
 import { NEW_PROCESS_PREFIX } from '../../lib/coffee-processes.js'
 
@@ -56,9 +59,36 @@ export function CoffeeForm({
   cancelHref,
 }) {
   const today = new Date().toISOString().slice(0, 10)
+  const formRef = useRef(null)
+  const [missing, setMissing] = useState(() => [
+    !coffee?.name?.trim() && 'назва',
+    !roasters.some(({ id }) => id === coffee?.roasterId) && 'обсмажчик',
+    !processes.some(({ id }) => selectedProcessIds.includes(id)) && !newProcessNames.length && 'обробка',
+  ].filter(Boolean))
+
+  function missingFields(form) {
+    const data = new FormData(form)
+    return [
+      !String(data.get('name') ?? '').trim() && 'назва',
+      !String(data.get('roasterId') ?? '').trim() && 'обсмажчик',
+      !data.getAll('processIds').length && !String(data.get('newProcessName') ?? '').trim() && 'обробка',
+    ].filter(Boolean)
+  }
+
+  useEffect(() => {
+    if (formRef.current) setMissing(missingFields(formRef.current))
+  }, [])
 
   return (
-    <form action={action} className="card coffee-form">
+    <form ref={formRef} action={action} className="card coffee-form"
+      onChange={(event) => setMissing(missingFields(event.currentTarget))}
+      onSubmit={(event) => {
+        const next = missingFields(event.currentTarget)
+        if (!next.length) return
+        event.preventDefault()
+        setMissing(next)
+      }}
+    >
       {coffee?.id && <input type="hidden" name="id" value={coffee.id} />}
       {sourceLotId && <input type="hidden" name="sourceLotId" value={sourceLotId} />}
 
@@ -124,8 +154,12 @@ export function CoffeeForm({
       </section>
 
       <div className="coffee-form__actions">
-        <button className="btn btn--primary" type="submit">{submitLabel}</button>
+        <button className={missing.length ? 'btn btn--disabled' : 'btn btn--primary'} type="submit" disabled={missing.length > 0}
+          aria-describedby={missing.length ? 'coffee-form-required' : undefined}>{submitLabel}</button>
         <Link href={cancelHref} className="btn btn--ghost">Скасувати</Link>
+      </div>
+      <div aria-live="polite">
+        {missing.length > 0 && <p id="coffee-form-required" className="sub">Заповни обовʼязкові поля: {missing.join(', ')}.</p>}
       </div>
     </form>
   )
