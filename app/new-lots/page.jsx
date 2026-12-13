@@ -206,7 +206,7 @@ export default async function NewLotsPage({ searchParams }) {
     <div className="new-lots-page">
       <header className="new-lots-head">
         <div>
-          <p className="home-kicker">Свіжа кава · DAM Coffee, Foundation, Penyora, Three Mississippi, Mad Heads</p>
+          <p className="home-kicker">Свіжа кава · DAM Coffee, Foundation, Penyora, Three Mississippi, Mad Heads, 3 Champs</p>
           <h1>Нові <em>лоти</em></h1>
         </div>
         <p className="new-lots-updated">
